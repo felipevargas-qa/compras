@@ -1,0 +1,81 @@
+name: CI da API
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    name: Testes automatizados da API
+    if: ${{ github.event_name != 'push' || !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Clonar o projeto
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verificar o histórico da branch
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if ! git merge-base "refs/remotes/origin/main" "$SOURCE_SHA" > /dev/null; then
+            echo "::error::A branch precisa compartilhar histórico com main."
+            exit 1
+          fi
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Iniciar a API, aguardar /health e executar os testes
+        shell: bash
+        env:
+          HOST: 127.0.0.1
+          PORT: '3000'
+        run: |
+          api_log="$RUNNER_TEMP/api.log"
+          setsid npm start > "$api_log" 2>&1 &
+          api_pid=$!
+
+          cleanup() {
+            kill -- "-$api_pid" 2>/dev/null || true
+            cat "$api_log"
+          }
+          trap cleanup EXIT
+
+          ready=false
+          for attempt in {1..30}; do
+            if curl --fail --silent --max-time 1 "http://$HOST:$PORT/health" > /dev/null; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              echo "::error::A API encerrou antes de responder em /health."
+              exit 1
+            fi
+            if (( attempt < 30 )); then
+              sleep 1
+            fi
+          done
+
+          if [[ "$ready" != true ]]; then
+            echo "::error::A API não respondeu com sucesso em /health após 30 tentativas."
+            exit 1
+          fi
+
+          npm test
