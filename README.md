@@ -56,6 +56,14 @@ Exemplo de corpo para uma compra de R$ 15,98.
 - [Swagger UI](http://localhost:3000/docs/)
 - [Especificação OpenAPI em JSON](http://localhost:3000/swagger.json)
 
+## Testes automatizados e CI
+
+Com a API iniciada por `npm start`, execute `npm test` em outro terminal. A suíte usa a instância local na porta 3000 por padrão. Use `API_BASE_URL` se precisar apontar os testes para outra instância de teste.
+
+A pipeline do GitHub Actions instala as dependências com `npm ci`, inicia a API e consulta `/health` a cada segundo até receber sucesso. Em seguida, executa `npm test`. O check **Testes automatizados da API** precisa passar para que o GitHub permita o merge de um pull request na `main`.
+
+A execução de referência na `main` teve cinco testes aprovados, zero falhas e zero ignorados. [Resultado no GitHub Actions](https://github.com/felipevargas-qa/compras/actions/runs/47455036662).
+
 ## Camadas e logs
 
 O **Server** configura o Express e monta o router. Os **Controllers** registram as rotas e os verbos HTTP, tratam as entradas e retornam as respostas. Os **Middlewares** identificam requisições, verificam tokens e convertem erros. Os **Services** aplicam as regras de cadastro, login e compra. Os **Models** constroem os registros. Os **Repositories** armazenam os registros em coleções em memória.
